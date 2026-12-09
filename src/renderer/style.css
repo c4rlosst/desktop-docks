@@ -31,8 +31,10 @@ html, body {
 #dock { padding: 28px; }
 [hidden] { display: none !important; }
 
-body.unlocked #dock { -webkit-app-region: drag; cursor: move; }
-body.unlocked .card { outline: 1.5px dashed rgba(255, 255, 255, 0.35); outline-offset: -4px; }
+/* Long-press drag feedback. Keep the lift small: the window margin only has room for it. */
+.card { transition: transform 0.15s ease; }
+body.dragging, body.dragging * { cursor: grabbing !important; }
+body.dragging .card { transform: scale(1.02); border-color: rgba(255, 255, 255, 0.3); }
 
 .card {
   --c: var(--idle);
@@ -202,7 +204,6 @@ body.unlocked .card { outline: 1.5px dashed rgba(255, 255, 255, 0.35); outline-o
   transition: stroke-dashoffset 1.1s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.6s;
 }
 .card[data-state="idle"] .fill { stroke-dasharray: 2 9 !important; stroke-dashoffset: 0 !important; filter: none; opacity: 0.55; }
-.card[data-charging="true"] .fill { animation: charge 2.4s ease-in-out infinite; }
 
 .pct {
   position: absolute;
@@ -218,7 +219,102 @@ body.unlocked .card { outline: 1.5px dashed rgba(255, 255, 255, 0.35); outline-o
 .pct small { font-size: 11px; font-weight: 600; color: var(--dim); margin-left: 1px; }
 .card[data-state="idle"] .pct { color: var(--dim); font-weight: 500; }
 
-@keyframes charge {
-  0%, 100% { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--c) 50%, transparent)); }
-  50%      { filter: drop-shadow(0 0 11px var(--c)); }
+
+/* ---- Now Playing dock ---- */
+.card.player {
+  --c: var(--ok);
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  grid-template-areas: "art meta" "prog prog" "ctrl ctrl";
+  align-items: center;
+  gap: 14px 16px;
+  height: auto;
+  padding: 18px;
 }
+.card.player[data-state="idle"] { --c: var(--idle); }
+.card.player[data-state="paused"] { --c: var(--mid); }
+
+.art {
+  grid-area: art;
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  overflow: hidden;
+  border-radius: 16px;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, rgba(255, 255, 255, 0.04));
+  border: 1px solid color-mix(in srgb, var(--c) 28%, transparent);
+}
+.art svg { width: 34px; height: 34px; }
+.art.has-img svg { display: none; }
+.art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.meta { grid-area: meta; min-width: 0; }
+.meta .title {
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.meta .artist {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.progress {
+  grid-area: prog;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+.bar { flex: 1; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.pfill {
+  width: 0;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--c);
+  transition: width 1s linear;
+}
+
+.controls { grid-area: ctrl; display: flex; align-items: center; justify-content: center; gap: 14px; }
+.controls button {
+  -webkit-app-region: no-drag;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+.controls button:hover { background: rgba(255, 255, 255, 0.11); }
+.controls button:active { transform: scale(0.92); }
+.controls button svg { width: 18px; height: 18px; }
+.controls .main {
+  width: 50px;
+  height: 50px;
+  color: #0d0f1c;
+  background: var(--c);
+  border-color: transparent;
+}
+.controls .main:hover { background: color-mix(in srgb, var(--c) 85%, white); }
+.controls .main svg { width: 22px; height: 22px; }
+.controls .i-pause { display: none; }
+.card.player[data-state="playing"] .i-play { display: none; }
+.card.player[data-state="playing"] .i-pause { display: block; }
+.card.player[data-state="idle"] .controls { opacity: 0.4; pointer-events: none; }

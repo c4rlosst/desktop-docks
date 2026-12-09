@@ -116,6 +116,7 @@ const audioSum = document.getElementById('audio-sum');
 function setCollapsed(collapsed, persist) {
   audioEl.classList.toggle('collapsed', collapsed);
   audioToggle.setAttribute('aria-expanded', String(!collapsed));
+  window.bridge.audioWanted(!collapsed); // main polls the audio list less often while collapsed
   if (!persist) return;
   try { localStorage.setItem('audioCollapsed', collapsed ? '1' : '0'); } catch { /* storage unavailable */ }
 }
@@ -169,16 +170,6 @@ function renderAudio(list) {
   }
 }
 
-// Locked mode is click-through; only the audio card should catch the mouse.
-audioEl.addEventListener('mouseenter', () => window.bridge.setInteractive(true));
-audioEl.addEventListener('mouseleave', () => window.bridge.setInteractive(false));
-
-// Keep the window exactly as tall as its content.
-new ResizeObserver(() => {
-  window.bridge.resize(Math.ceil(document.getElementById('dock').getBoundingClientRect().height));
-}).observe(document.getElementById('dock'));
-
 window.bridge.onAudio(renderAudio);
 window.bridge.onUpdate(render);
-window.bridge.onMode((mode) => document.body.classList.toggle('unlocked', mode === 'unlocked'));
 window.bridge.ready();

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
+  <title>Desktop Docks - Now Playing</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="dock">
+    <section id="player" class="card player" data-state="idle">
+      <div class="art" id="art">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>
+      </div>
+      <div class="meta">
+        <div class="title" id="title">Nothing playing</div>
+        <div class="artist" id="artist">Start Spotify to see it here</div>
+      </div>
+      <div class="progress">
+        <span id="t-pos">0:00</span>
+        <div class="bar"><div class="pfill" id="pfill"></div></div>
+        <span id="t-dur">0:00</span>
+      </div>
+      <div class="controls">
+        <button type="button" id="prev" aria-label="Previous">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg>
+        </button>
+        <button type="button" id="toggle" class="main" aria-label="Play or pause">
+          <svg class="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+        </button>
+        <button type="button" id="next" aria-label="Next">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg>
+        </button>
+      </div>
+    </section>
+  </main>
+  <script src="common.js"></script>
+  <script src="player.js"></script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+// Builds a standalone Windows app folder: release/DesktopDocks/DesktopDocks.exe
+//
+// No installer tooling: an Electron app is just the Electron runtime plus an `app` folder in
+// resources/, with the executable renamed. Run `npm run build`, then launch the .exe (or let it
+// start itself with Windows; the packaged app turns that on the first time it runs).
+const fs = require('fs');
+const path = require('path');
+const { execSync } = require('child_process');
+
+const root = path.join(__dirname, '..');
+const dist = path.join(root, 'node_modules', 'electron', 'dist');
+const out = path.join(root, 'release', 'DesktopDocks');
+const app = path.join(out, 'resources', 'app');
+
+if (!fs.existsSync(path.join(dist, 'electron.exe'))) {
+  throw new Error('Electron runtime not found. Run `npm install` (and `node node_modules/electron/install.js` if the binary is missing).');
+}
+
+// Refuse to overwrite a running copy: Windows would fail halfway and leave a broken folder.
+try {
+  execSync('taskkill /IM DesktopDocks.exe /F', { stdio: 'ignore' });
+  console.log('Stopped the running DesktopDocks.exe');
+} catch { /* not running */ }
+
+console.log('Copying Electron runtime…');
+fs.rmSync(out, { recursive: true, force: true });
+fs.cpSync(dist, out, { recursive: true });
+
+// Slim it down: one locale, no default app, no licence dump.
+for (const f of fs.readdirSync(path.join(out, 'locales'))) {
+  if (f !== 'en-US.pak') fs.rmSync(path.join(out, 'locales', f));
+}
+fs.rmSync(path.join(out, 'resources', 'default_app.asar'), { force: true });
+fs.rmSync(path.join(out, 'LICENSES.chromium.html'), { force: true });
+fs.renameSync(path.join(out, 'electron.exe'), path.join(out, 'DesktopDocks.exe'));
+
+console.log('Copying the app…');
+fs.mkdirSync(app, { recursive: true });
+const pkg = require(path.join(root, 'package.json'));
+fs.writeFileSync(
+  path.join(app, 'package.json'),
+  JSON.stringify({ name: pkg.name, version: pkg.version, main: pkg.main }, null, 2)
+);
+fs.cpSync(path.join(root, 'src'), path.join(app, 'src'), { recursive: true });
+fs.cpSync(path.join(root, 'assets'), path.join(app, 'assets'), { recursive: true });
+
+// Pre-compile the Now Playing helper so the packaged app never needs a compiler.
+const helperOut = path.join(app, 'src', 'media', 'MediaHelper.exe');
+if (require(path.join(root, 'src', 'media', 'compile.js')).compileHelper(helperOut)) {
+  console.log('Compiled MediaHelper.exe');
+} else {
+  console.warn('Could not compile MediaHelper.exe (needs the Windows SDK); Now Playing will use the slower PowerShell helper.');
+}
+
+// Production dependencies only (Electron itself is a devDependency).
+const deps = execSync('npm ls --omit=dev --all --parseable', { cwd: root, encoding: 'utf8' })
+  .split(/\r?\n/)
+  .filter((p) => p && path.resolve(p) !== path.resolve(root));
+for (const dep of deps) {
+  fs.cpSync(dep, path.join(app, path.relative(root, dep)), { recursive: true });
+}
+
+// node-hid ships prebuilt binaries for every platform; keep the one we run on.
+const prebuilds = path.join(app, 'node_modules', 'node-hid', 'prebuilds');
+for (const d of fs.readdirSync(prebuilds)) {
+  if (d !== 'HID-win32-x64') fs.rmSync(path.join(prebuilds, d), { recursive: true, force: true });
+}
+
+console.log('\nBuilt:', path.join(out, 'DesktopDocks.exe'));
