@@ -44,12 +44,18 @@ fs.writeFileSync(
 fs.cpSync(path.join(root, 'src'), path.join(app, 'src'), { recursive: true });
 fs.cpSync(path.join(root, 'assets'), path.join(app, 'assets'), { recursive: true });
 
-// Pre-compile the Now Playing helper so the packaged app never needs a compiler.
-const helperOut = path.join(app, 'src', 'media', 'MediaHelper.exe');
-if (require(path.join(root, 'src', 'media', 'compile.js')).compileHelper(helperOut)) {
-  console.log('Compiled MediaHelper.exe');
-} else {
-  console.warn('Could not compile MediaHelper.exe (needs the Windows SDK); Now Playing will use the slower PowerShell helper.');
+// Pre-compile the native helpers so the packaged app never needs a compiler.
+const { compileHelper } = require(path.join(root, 'src', 'native', 'compile.js'));
+for (const h of [
+  { file: 'media/MediaHelper', needsWinmd: true, note: 'Now Playing will use the slower PowerShell helper' },
+  { file: 'system/StatsHelper', needsWinmd: false, note: 'the System dock will show no GPU data' },
+  { file: 'wallpaper/AttachWallpaper', needsWinmd: false, note: 'it will be compiled on first use instead' },
+  { file: 'wallpaper/CoverHelper', needsWinmd: false, note: 'it will be compiled on first use instead' },
+]) {
+  const out = path.join(app, 'src', h.file + '.exe');
+  const src = path.join(root, 'src', h.file + '.cs');
+  if (compileHelper(src, out, h.needsWinmd)) console.log('Compiled', path.basename(out));
+  else console.warn(`Could not compile ${path.basename(out)}; ${h.note}.`);
 }
 
 // Production dependencies only (Electron itself is a devDependency).

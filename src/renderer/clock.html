@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Desktop Docks - Clock</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="dock">
+    <section id="clock" class="card clock">
+      <div class="time"><span id="time">--:--</span><small id="ampm"></small></div>
+      <div class="date" id="date"></div>
+      <div class="cal">
+        <div class="cal-title" id="cal-title"></div>
+        <div class="cal-grid" id="cal-grid"></div>
+      </div>
+    </section>
+  </main>
+  <script src="common.js"></script>
+  <script src="clock.js"></script>
+</body>
+</html>

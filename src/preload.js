@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('bridge', {
   onUpdate: (cb) => ipcRenderer.on('devices', (_e, payload) => cb(payload)),
   onAudio: (cb) => ipcRenderer.on('audio', (_e, payload) => cb(payload)),
   onMedia: (cb) => ipcRenderer.on('media', (_e, payload) => cb(payload)),
+  onSys: (cb) => ipcRenderer.on('sys', (_e, payload) => cb(payload)),
+  onWallpaperPause: (cb) => ipcRenderer.on('wallpaper-pause', (_e, paused) => cb(paused)),
   // actions
   setAudio: (id) => ipcRenderer.invoke('audio:set', id),
   audioWanted: (on) => ipcRenderer.send('audio-wanted', !!on),

@@ -63,6 +63,13 @@ function sparkPaths(history) {
 }
 
 function render(devices) {
+  // A device switched off in the tray disappears from the list: drop its card.
+  const keep = new Set(devices.map((d) => d.id));
+  for (const [id, c] of cards) {
+    if (keep.has(id)) continue;
+    c.el.remove();
+    cards.delete(id);
+  }
   for (const d of devices) {
     const c = cards.get(d.id) || build(d);
     const ok = d.state === 'ok';

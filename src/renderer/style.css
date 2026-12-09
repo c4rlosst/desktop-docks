@@ -318,3 +318,70 @@ body.dragging .card { transform: scale(1.02); border-color: rgba(255, 255, 255, 
 .card.player[data-state="playing"] .i-play { display: none; }
 .card.player[data-state="playing"] .i-pause { display: block; }
 .card.player[data-state="idle"] .controls { opacity: 0.4; pointer-events: none; }
+
+
+/* ---- System dock ---- */
+.card.sys {
+  --c: var(--chg);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: start;
+  gap: 6px;
+  height: auto;
+  padding: 18px 10px 14px;
+}
+.sstat {
+  --c: var(--idle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.sstat[data-level="ok"] { --c: var(--ok); }
+.sstat[data-level="mid"] { --c: var(--mid); }
+.sstat[data-level="low"] { --c: var(--low); }
+.sstat[data-na="1"] .fill { stroke-dasharray: 2 9 !important; stroke-dashoffset: 0 !important; filter: none; opacity: 0.55; }
+.sstat[data-na="1"] .pct { color: var(--dim); font-weight: 500; }
+.sl { font-size: 12px; font-weight: 650; letter-spacing: 0.09em; color: var(--dim); }
+.ss {
+  max-width: 100%;
+  min-height: 14px;
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Clock & calendar dock ---- */
+.card.clock {
+  --c: var(--chg);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  height: auto;
+  padding: 18px 22px 18px;
+}
+.clock .time {
+  font-size: 56px;
+  font-weight: 300;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.clock .time small { margin-left: 8px; font-size: 16px; font-weight: 600; letter-spacing: 0.04em; color: var(--c); }
+.clock .date { font-size: 14px; color: var(--dim); }
+.cal { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.cal-title { margin-bottom: 8px; font-size: 12px; font-weight: 650; letter-spacing: 0.09em; text-transform: uppercase; color: var(--dim); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.cal-h { padding-bottom: 3px; font-size: 10.5px; font-weight: 600; color: var(--dim); }
+.cal-d { display: grid; place-items: center; justify-self: center; width: 26px; height: 26px; font-size: 12.5px; font-variant-numeric: tabular-nums; border-radius: 50%; }
+.cal-d.other { visibility: hidden; }
+.cal-d.today { font-weight: 700; color: #0d0f1c; background: var(--c); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 55%, transparent); }
+
+
+/* ---- Animated wallpaper ---- */
+body.wallpaper { background: #000; }
+.wall { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }

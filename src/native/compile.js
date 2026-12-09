@@ -1,11 +1,9 @@
-// Compiles MediaHelper.cs with the C# compiler that ships with Windows (no SDK install needed
-// to RUN the helper; the Windows SDK metadata is only needed to compile it, and only when no
-// pre-built MediaHelper.exe is shipped).
+// Compiles a C# helper with the C# compiler that ships with Windows (.NET Framework 4).
+// The Windows SDK metadata is only needed for helpers that use WinRT (needsWinmd), and only when
+// no pre-built .exe is shipped next to the source.
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-
-const SOURCE = path.join(__dirname, 'MediaHelper.cs');
 
 function findWinmd() {
   const root = path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Windows Kits', '10', 'UnionMetadata');
@@ -20,19 +18,18 @@ function findWinmd() {
 }
 
 // Returns true if `out` exists afterwards.
-function compileHelper(out) {
+function compileHelper(source, out, needsWinmd = false) {
   const fw = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319');
   const csc = path.join(fw, 'csc.exe');
-  const winmd = findWinmd();
-  if (!fs.existsSync(csc) || !winmd) return false;
+  if (!fs.existsSync(csc)) return false;
+  const refs = [];
+  if (needsWinmd) {
+    const winmd = findWinmd();
+    if (!winmd) return false;
+    refs.push(`/r:${path.join(fw, 'System.Runtime.WindowsRuntime.dll')}`, `/r:${path.join(fw, 'System.Runtime.dll')}`, `/r:${winmd}`);
+  }
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  execFileSync(csc, [
-    '/nologo', '/optimize+', '/target:exe', `/out:${out}`,
-    `/r:${path.join(fw, 'System.Runtime.WindowsRuntime.dll')}`,
-    `/r:${path.join(fw, 'System.Runtime.dll')}`,
-    `/r:${winmd}`,
-    SOURCE,
-  ], { windowsHide: true, stdio: 'ignore' });
+  execFileSync(csc, ['/nologo', '/optimize+', '/target:exe', `/out:${out}`, ...refs, source], { windowsHide: true, stdio: 'ignore' });
   return fs.existsSync(out);
 }
 

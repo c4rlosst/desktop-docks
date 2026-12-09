@@ -1,9 +1,11 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const devices = require('./devices');
 const audio = require('./audio');
 const media = require('./media');
+const system = require('./system');
+const wallpaper = require('./wallpaper');
 
 const POLL_MS = 30_000;
 const AUDIO_POLL_EXPANDED_MS = 20_000;
@@ -14,13 +16,15 @@ const WIN_W = 372; // 316px cards + 2 x 28px margin for the card shadow
 const MARGIN = 28;
 const GAP = 8;
 
-const DOCKS = { devices: 'index.html', player: 'player.html' };
-
-// The widgets are static UI, so software rendering costs nothing and saves the ~100 MB GPU
-// process. (DOCK_GPU=1 turns acceleration back on for debugging.)
-if (process.env.DOCK_GPU !== '1') app.disableHardwareAcceleration();
-// Both docks come from the same app, so let them share a renderer process.
-app.commandLine.appendSwitch('process-per-site');
+// Every dock is a small transparent window with its own page. `slot` is its default place in
+// the row along the bottom of the screen, counted from the right.
+const DOCKS = {
+  devices: { page: 'index.html', label: 'Devices & audio', slot: 0 },
+  player: { page: 'player.html', label: 'Now Playing', slot: 1 },
+  clock: { page: 'clock.html', label: 'Clock & calendar', slot: 2 },
+  system: { page: 'system.html', label: 'System stats', slot: 3 },
+};
+const DEFAULT_ENABLED = { devices: true, player: true, clock: true, system: true };
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
@@ -28,11 +32,20 @@ if (!gotLock) app.quit();
 const wins = {}; // dock name -> BrowserWindow
 const drags = new Map(); // window id -> drag in progress
 let tray;
-let state = { docks: {}, history: {}, player: true, autostartInit: false };
+let state = {
+  docks: {}, // saved window positions
+  history: {}, // battery history per device
+  enabled: { ...DEFAULT_ENABLED }, // which docks are shown
+  hiddenDevices: [], // device ids switched off in the tray
+  audioSwitcher: true,
+  wallpaper: { file: null, enabled: false, paused: false },
+  autostartInit: false,
+};
 let lastSaved = '';
 let lastDevices = [];
 let lastAudio = [];
 let lastMedia = null;
+let lastSys = null;
 let audioWanted = true;
 let audioTimer = null;
 
@@ -42,9 +55,12 @@ const stateFile = () => path.join(app.getPath('userData'), 'state.json');
 
 function loadState() {
   try {
-    const saved = JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
+    const saved = JSON.parse(fs.readFileSync(stateFile(), 'utf8').replace(/^﻿/, ''));
     state = { ...state, ...saved, docks: { ...(saved.docks || {}) } };
-    if (saved.bounds && !saved.docks) state.docks.devices = saved.bounds; // older versions
+    if (saved.bounds && !saved.docks) state.docks.devices = saved.bounds; // oldest versions
+    // Older versions only knew about the player toggle.
+    state.enabled = { ...DEFAULT_ENABLED, ...(saved.enabled || (saved.player === false ? { player: false } : {})) };
+    state.wallpaper = { file: null, enabled: false, paused: false, ...(saved.wallpaper || {}) };
     lastSaved = JSON.stringify(state);
   } catch { /* first run */ }
 }
@@ -59,11 +75,20 @@ function saveState() {
   } catch { /* non-fatal */ }
 }
 
+// ---- rendering mode -----------------------------------------------------------------------
+
+// The widgets are static UI, so software rendering costs nothing and saves the ~100 MB GPU
+// process. (DOCK_GPU=1 turns acceleration back on for debugging.)
+if (gotLock) loadState();
+if (process.env.DOCK_GPU !== '1') app.disableHardwareAcceleration();
+// All docks come from the same app, so let them share a renderer process.
+app.commandLine.appendSwitch('process-per-site');
+
 // ---- windows ------------------------------------------------------------------------------
 
 function defaultPosition(name) {
   const { workArea: w } = screen.getPrimaryDisplay();
-  const slot = name === 'player' ? 1 : 0; // batteries bottom-right, player to its left
+  const slot = DOCKS[name].slot;
   return { x: w.x + w.width - WIN_W * (slot + 1) - 16 - GAP * slot, y: w.y + w.height - 340 };
 }
 
@@ -96,7 +121,7 @@ function createDock(name) {
     win.webContents.on('console-message', (e) => console.log('[renderer]', e.message ?? e));
   }
   win.setIgnoreMouseEvents(true, { forward: true }); // click-through until the pointer is over a card
-  win.loadFile(path.join(__dirname, 'renderer', DOCKS[name]));
+  win.loadFile(path.join(__dirname, 'renderer', DOCKS[name].page));
   win.once('ready-to-show', () => win.showInactive());
   win.on('closed', () => { delete wins[name]; });
   wins[name] = win;
@@ -136,21 +161,143 @@ function resetPositions() {
   saveState();
 }
 
+// ---- which docks / devices are shown ------------------------------------------------------
+
+const visibleDevices = () => devices.filter((d) => !state.hiddenDevices.includes(d.id));
+const devicesHaveContent = () => visibleDevices().length > 0 || state.audioSwitcher;
+const wantsDock = (name) => !!state.enabled[name] && (name !== 'devices' || devicesHaveContent());
+
+// Opens or closes a dock to match the settings, and starts or stops whatever feeds it, so a
+// hidden dock costs nothing.
+function applyDock(name) {
+  const want = wantsDock(name);
+  if (want && !wins[name]) createDock(name);
+  if (!want && wins[name]) wins[name].close();
+
+  if (name === 'player') {
+    if (want) media.start(onMedia);
+    else { media.stop(); lastMedia = null; }
+  } else if (name === 'system') {
+    if (want) system.start(onSys);
+    else { system.stop(); lastSys = null; }
+  } else if (name === 'devices') {
+    if (want) { pollDevices(); refreshAudio(); }
+  }
+}
+
+function setDockEnabled(name, on) {
+  state.enabled[name] = on;
+  saveState();
+  applyDock(name);
+}
+
+function setDeviceVisible(id, on) {
+  const hidden = new Set(state.hiddenDevices);
+  if (on) hidden.delete(id); else hidden.add(id);
+  state.hiddenDevices = [...hidden];
+  saveState();
+  lastDevices = lastDevices.filter((d) => !hidden.has(d.id));
+  wins.devices?.webContents.send('devices', lastDevices);
+  applyDock('devices');
+  if (on) pollDevices();
+}
+
+function setAudioSwitcher(on) {
+  state.audioSwitcher = on;
+  saveState();
+  applyDock('devices');
+  refreshAudio();
+}
+
+// ---- animated wallpaper -------------------------------------------------------------------
+
+async function applyWallpaper() {
+  const w = state.wallpaper;
+  wallpaper.setPaused(w.paused);
+  if (!w.enabled || !w.file) { wallpaper.hide(); return; }
+  if (!fs.existsSync(w.file)) {
+    w.enabled = false;
+    saveState();
+    refreshTray();
+    return;
+  }
+  const res = await wallpaper.show(w.file, path.join(__dirname, 'preload.js'));
+  if (!res.ok) {
+    console.error('[wallpaper]', res.reason);
+    w.enabled = false;
+    saveState();
+    refreshTray();
+    dialog.showErrorBox('Animated wallpaper', 'Could not attach the wallpaper to the desktop.\n\n' + res.reason);
+  }
+}
+
+async function chooseWallpaper() {
+  const { canceled, filePaths } = await dialog.showOpenDialog({
+    title: 'Choose a video or animation for your wallpaper',
+    filters: [{ name: 'Video or animation', extensions: wallpaper.EXTENSIONS }],
+    properties: ['openFile'],
+  });
+  if (canceled || !filePaths[0]) return;
+  state.wallpaper = { ...state.wallpaper, file: filePaths[0], enabled: true };
+  saveState();
+  refreshTray();
+  applyWallpaper();
+}
+
 // ---- tray ---------------------------------------------------------------------------------
 
 const loginOpts = () => ({ path: process.execPath, args: app.isPackaged ? [] : [app.getAppPath()] });
 
-function buildTray() {
-  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'tray.png')));
-  tray.setToolTip('Desktop Docks');
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Refresh now', click: () => { pollDevices(); refreshAudio(); } },
-    {
-      label: 'Now Playing dock',
+function buildMenu() {
+  return Menu.buildFromTemplate([
+    { label: 'Docks', enabled: false },
+    ...Object.entries(DOCKS).map(([name, d]) => ({
+      label: d.label,
       type: 'checkbox',
-      checked: state.player,
-      click: (item) => { state.player = item.checked; saveState(); applyPlayer(); },
+      checked: !!state.enabled[name],
+      click: (item) => setDockEnabled(name, item.checked),
+    })),
+    { type: 'separator' },
+    {
+      label: 'Show in devices dock',
+      submenu: [
+        ...devices.map((d) => ({
+          label: d.name,
+          type: 'checkbox',
+          checked: !state.hiddenDevices.includes(d.id),
+          click: (item) => setDeviceVisible(d.id, item.checked),
+        })),
+        { type: 'separator' },
+        { label: 'Audio switcher', type: 'checkbox', checked: state.audioSwitcher, click: (item) => setAudioSwitcher(item.checked) },
+      ],
     },
+    {
+      label: 'Animated wallpaper',
+      submenu: [
+        {
+          label: state.wallpaper.file ? 'On: ' + path.basename(state.wallpaper.file) : 'On',
+          type: 'checkbox',
+          enabled: !!state.wallpaper.file,
+          checked: state.wallpaper.enabled,
+          click: (item) => { state.wallpaper.enabled = item.checked; saveState(); refreshTray(); applyWallpaper(); },
+        },
+        { label: 'Choose video or animation…', click: chooseWallpaper },
+        {
+          label: 'Pause',
+          type: 'checkbox',
+          enabled: state.wallpaper.enabled,
+          checked: state.wallpaper.paused,
+          click: (item) => { state.wallpaper.paused = item.checked; saveState(); wallpaper.setPaused(item.checked); },
+        },
+        {
+          label: 'Remove',
+          enabled: !!state.wallpaper.file,
+          click: () => { state.wallpaper = { file: null, enabled: false, paused: false }; saveState(); refreshTray(); applyWallpaper(); },
+        },
+      ],
+    },
+    { type: 'separator' },
+    { label: 'Refresh now', click: () => { pollDevices(); refreshAudio(); } },
     {
       label: 'Start with Windows',
       type: 'checkbox',
@@ -160,8 +307,16 @@ function buildTray() {
     { label: 'Reset dock positions', click: resetPositions },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
-  ]));
+  ]);
 }
+
+function buildTray() {
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'tray.png')));
+  tray.setToolTip('Desktop Docks');
+  refreshTray();
+}
+
+const refreshTray = () => tray?.setContextMenu(buildMenu());
 
 // ---- batteries ----------------------------------------------------------------------------
 
@@ -174,7 +329,8 @@ function recordHistory(id, percent) {
 }
 
 async function pollDevices() {
-  lastDevices = await Promise.all(devices.map(async (d) => {
+  if (!wins.devices) return lastDevices; // nobody is looking: don't wake the dongles
+  lastDevices = await Promise.all(visibleDevices().map(async (d) => {
     let result;
     try {
       result = await d.poll();
@@ -192,11 +348,16 @@ async function pollDevices() {
 // ---- audio --------------------------------------------------------------------------------
 
 async function refreshAudio() {
-  try {
-    lastAudio = await audio.list();
-  } catch (err) {
-    console.error('[audio]', err.message);
-    return lastAudio;
+  if (!wins.devices && !process.env.DOCK_SHOT) return lastAudio;
+  if (!state.audioSwitcher) {
+    lastAudio = [];
+  } else {
+    try {
+      lastAudio = await audio.list();
+    } catch (err) {
+      console.error('[audio]', err.message);
+      return lastAudio;
+    }
   }
   wins.devices?.webContents.send('audio', lastAudio);
   return lastAudio;
@@ -206,12 +367,12 @@ async function refreshAudio() {
 function scheduleAudio() {
   clearTimeout(audioTimer);
   audioTimer = setTimeout(async () => {
-    await refreshAudio();
+    if (state.audioSwitcher && wins.devices) await refreshAudio();
     scheduleAudio();
   }, audioWanted ? AUDIO_POLL_EXPANDED_MS : AUDIO_POLL_COLLAPSED_MS);
 }
 
-// ---- now playing --------------------------------------------------------------------------
+// ---- now playing / system -----------------------------------------------------------------
 
 function onMedia(m) {
   // Artwork is only sent when the track changes, so keep the previous one for new windows.
@@ -219,15 +380,9 @@ function onMedia(m) {
   wins.player?.webContents.send('media', m);
 }
 
-function applyPlayer() {
-  if (state.player) {
-    if (!wins.player) createDock('player');
-    media.start(onMedia);
-  } else {
-    media.stop();
-    lastMedia = null;
-    wins.player?.close();
-  }
+function onSys(s) {
+  lastSys = s;
+  wins.system?.webContents.send('sys', s);
 }
 
 // ---- IPC ----------------------------------------------------------------------------------
@@ -238,9 +393,11 @@ function registerIpc() {
     const name = nameOf(win);
     if (name === 'devices') {
       if (lastDevices.length) win.webContents.send('devices', lastDevices);
-      if (lastAudio.length) win.webContents.send('audio', lastAudio);
+      win.webContents.send('audio', lastAudio);
     } else if (name === 'player' && lastMedia) {
       win.webContents.send('media', lastMedia);
+    } else if (name === 'system' && lastSys) {
+      win.webContents.send('sys', lastSys);
     }
   });
   ipcMain.on('interactive', (e, on) => winOf(e)?.setIgnoreMouseEvents(!on, { forward: true }));
@@ -301,13 +458,22 @@ function demoMedia() {
   return { available: true, title: 'Midnight City', artist: 'M83', album: "Hurry Up, We're Dreaming", playing: true, position: 83, duration: 244, art };
 }
 
+function demoSys() {
+  return { cpu: 34, threads: 16, ram: { used: 11.2 * 2 ** 30, total: 31.9 * 2 ** 30 }, gpu: { util: 71, vram: 2.4 * 2 ** 30 } };
+}
+
 async function runShot(name) {
   const demo = !!process.env.DOCK_DEMO;
   if (name === 'devices') {
-    if (demo) lastDevices = demoDevices(); else await pollDevices();
+    if (demo) lastDevices = demoDevices(); else await pollDevicesForShot();
     await refreshAudio();
-  } else {
+  } else if (name === 'player') {
     lastMedia = demoMedia();
+  } else if (name === 'system') {
+    lastSys = demo ? demoSys() : null;
+    if (!demo) {
+      await new Promise((resolve) => { system.start((s) => { lastSys = s; }); setTimeout(resolve, 7000); });
+    }
   }
   const win = createDock(name);
   win.webContents.once('did-finish-load', async () => {
@@ -317,8 +483,17 @@ async function runShot(name) {
     if (process.env.DOCK_TEST_DRAG) await testDrag(win);
     await new Promise((r) => setTimeout(r, 2000)); // let animations and the resize settle
     fs.writeFileSync(process.env.DOCK_SHOT, (await win.webContents.capturePage()).toPNG());
+    system.stop();
     app.quit();
   });
+}
+
+// Reads real batteries for a screenshot without needing the dock window to exist yet.
+async function pollDevicesForShot() {
+  lastDevices = await Promise.all(visibleDevices().map(async (d) => {
+    const result = await d.poll().catch((err) => ({ state: 'error', detail: err.message }));
+    return { id: d.id, name: d.name, kind: d.kind, ...result, history: state.history[d.id] || [] };
+  }));
 }
 
 // Drives the same bridge calls the renderer makes during a long-press drag, with explicit
@@ -349,7 +524,7 @@ async function bgTest(outFile) {
   red.showInactive();
   await wait(600);
   lastDevices = demoDevices();
-  const win = createDock('devices');
+  const win = createDock(process.env.DOCK_NAME || 'devices');
   await wait(1500);
   win.setBounds({ x: 230, y: 220, width: WIN_W, height: 560 });
   await wait(2500);
@@ -359,22 +534,49 @@ async function bgTest(outFile) {
   app.quit();
 }
 
+// Attaches a wallpaper, briefly shows the desktop (Win+D equivalent), photographs the screen and
+// restores the user's windows. Does not touch saved settings.
+async function wallTest(file, outFile) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const res = await wallpaper.show(file, path.join(__dirname, 'preload.js'));
+  console.log('[wall-test]', JSON.stringify(res));
+  if (!outFile) { // inspection mode: stay attached for a while so another tool can examine the desktop
+    await wait(25000);
+    wallpaper.hide();
+    return app.quit();
+  }
+  await wait(3000);
+  const ps =
+    "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; " +
+    "Add-Type -Namespace W -Name K -MemberDefinition '[System.Runtime.InteropServices.DllImport(\"user32.dll\")] public static extern void keybd_event(byte vk, byte scan, int flags, int extra);'; " +
+    "function WinD { [W.K]::keybd_event(0x5B,0,0,0); [W.K]::keybd_event(0x44,0,0,0); [W.K]::keybd_event(0x44,0,2,0); [W.K]::keybd_event(0x5B,0,2,0) }; " +
+    "WinD; Start-Sleep -Seconds 2; $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds; " +
+    "$b = New-Object Drawing.Bitmap $s.Width, $s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen($s.Location, [Drawing.Point]::Empty, $s.Size); " +
+    "$b.Save('" + outFile + "'); Start-Sleep -Milliseconds 500; WinD";
+  require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-Command', ps]);
+  wallpaper.hide();
+  app.quit();
+}
+
 // ---- start --------------------------------------------------------------------------------
 
 if (gotLock) {
   app.whenReady().then(() => {
-    loadState();
     registerIpc();
     if (process.env.DOCK_BGTEST) return bgTest(process.env.DOCK_BGTEST);
+    if (process.env.DOCK_WALLTEST) return wallTest(process.env.DOCK_WALLTEST, process.env.DOCK_SHOT);
     if (process.env.DOCK_SHOT) return runShot(process.env.DOCK_NAME || 'devices');
 
-    createDock('devices');
     buildTray();
-    applyPlayer();
-    pollDevices();
-    refreshAudio();
+    applyWallpaper(); // first, so the docks open on top of it
+    for (const name of Object.keys(DOCKS)) applyDock(name);
     scheduleAudio();
     setInterval(pollDevices, POLL_MS);
+
+    // A hidden wallpaper shouldn't keep decoding video: pause while the screen is locked.
+    powerMonitor.on('lock-screen', () => wallpaper.setLocked(true));
+    powerMonitor.on('unlock-screen', () => wallpaper.setLocked(false));
+    screen.on('display-metrics-changed', () => wallpaper.refit());
 
     // The packaged app starts with Windows by default; the tray checkbox turns it off.
     if (app.isPackaged && !state.autostartInit) {
@@ -383,6 +585,6 @@ if (gotLock) {
       saveState();
     }
   });
-  app.on('before-quit', () => media.stop());
+  app.on('before-quit', () => { media.stop(); system.stop(); });
   app.on('window-all-closed', () => { /* tray app: keep running */ });
 }

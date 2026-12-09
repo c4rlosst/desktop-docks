@@ -7,9 +7,18 @@ Small, good-looking desktop docks for Windows:
 - **Now Playing dock**: a Spotify-style card with artwork, title, artist, progress and
   previous / play-pause / next. It follows whatever Windows reports as playing (Spotify, browsers,
   most media players).
+- **System dock**: CPU, GPU and RAM as rings, with VRAM and memory in GB underneath. No
+  temperatures: Windows doesn't expose them without a sensor driver.
+- **Clock & calendar dock**: time, date and a month calendar that follows your locale's first day
+  of the week.
+- **Animated wallpaper** (optional): play a video or animated image behind your desktop icons.
 
-Both docks are frameless, transparent and click-through everywhere except over a card. **Press and
+The docks are frameless, transparent and click-through everywhere except over a card. **Press and
 hold a card for about half a second, then drag, to move that dock.** Positions are remembered.
+
+**Choose what shows from the tray icon.** Each dock has a checkbox, and "Show in devices dock" lets
+you pick which devices (and the audio switcher) appear, so you can keep, say, only the mouse. A
+dock or device you switch off isn't polled at all.
 
 ## Supported devices
 
@@ -42,20 +51,27 @@ If Electron's binary didn't download (some npm setups block install scripts), ru
 
 ### Tray menu
 
+- **Docks**: a checkbox for each dock (Devices & audio, Now Playing, Clock & calendar, System stats).
+- **Show in devices dock**: a checkbox for each device, plus the audio switcher.
+- **Animated wallpaper**: On, Choose video or animation…, Pause, Remove.
 - **Refresh now**: re-read batteries and audio devices immediately.
-- **Now Playing dock**: show or hide the media dock.
 - **Start with Windows**.
 - **Reset dock positions**: put both docks back in the bottom-right corner.
 - **Quit**.
 
 ## Resource use
 
-Measured on the packaged app, both docks open, idle, with media playing in a browser:
+Measured on the packaged app (private memory and CPU summed over every process, including the
+helpers), idle, with media playing in a browser:
 
-| | Before tuning | Now |
+| | Memory | CPU (all cores) |
 | --- | --- | --- |
-| Private memory (all processes) | about 327 MB | about 150 MB |
-| CPU | under 0.2% of one core average | under 0.4% of all cores |
+| Devices + Now Playing, before tuning | about 327 MB | under 0.2% |
+| Devices + Now Playing, tuned | about 150 MB | under 0.4% |
+| All four docks | about 197 MB | about 0.7% |
+
+The System dock is the main CPU cost (it samples every 3 s); hide it from the tray and it stops
+completely.
 
 What got it there:
 
@@ -70,16 +86,44 @@ What got it there:
 
 An Electron app can't go much below this; the rest is the Chromium runtime itself.
 
+## Animated wallpaper
+
+Tray icon, **Animated wallpaper**, **Choose video or animation…**. It accepts mp4, webm, m4v, mov,
+ogv, gif, webp, apng, png, jpg and svg. There is no bundled wallpaper; use your own file.
+
+It is attached to the desktop layer the way Wallpaper Engine and Lively do it: between Windows'
+own wallpaper and your desktop icons, so icons and the taskbar stay on top. It covers the primary
+monitor only.
+
+What it costs, measured with a 1080p 30 fps H.264 video:
+
+| Situation | CPU (all cores) |
+| --- | --- |
+| Desktop visible, playing | about 2.8% |
+| A window is maximized or fullscreen (auto-paused) | about 0.03% |
+
+It pauses itself when a maximized or fullscreen window covers the desktop, when the screen is
+locked, or when you tick **Pause**. Use a 1080p, 30 fps H.264 file for the lowest cost; 4K or
+60 fps costs noticeably more. The docks use software rendering, which is also what the wallpaper
+video uses, so there is no GPU process to pay for.
+
 ## How it works
 
 ```
-src/main.js            docks, tray, polling, drag handling
+src/main.js            docks, tray, polling, drag handling, wallpaper wiring
 src/devices/           one reader per device; index.js lists what the devices dock shows
 src/audio/             list/set default audio devices (PowerShell helper)
-src/media/             Now Playing helper (Windows media session) and its compiler
+src/media/             Now Playing helper (Windows media session)
+src/system/            CPU/RAM from Node, GPU load and VRAM from a small helper
+src/wallpaper/         wallpaper window, desktop attach helper, covered-desktop detector
+src/native/            shared code that compiles and runs the small C# helpers
 src/renderer/          the UI (plain HTML, CSS and JS)
 scripts/build.js       builds release/DesktopDocks/DesktopDocks.exe
 ```
+
+**Native helpers.** The small C# programs (`MediaHelper`, `StatsHelper`, `AttachWallpaper`,
+`CoverHelper`) are compiled with the C# compiler that ships with Windows. `npm run build` bakes
+them into the package; from source they are compiled once into your user data folder.
 
 **Battery readers.** Each device in `src/devices/index.js` provides a `poll()` that returns one of:
 
@@ -136,7 +180,8 @@ Environment variables for checking the UI without the hardware:
 | `DEBUG_HID=1` | Log raw Arctis replies and renderer console output |
 | `DOCK_DEMO=1` | Use sample data (with `DOCK_SHOT`) |
 | `DOCK_SHOT=<file.png>` | Render one dock once, save a screenshot, quit |
-| `DOCK_NAME=player` | Which dock to screenshot (`devices` by default) |
+| `DOCK_NAME=<name>` | Which dock to screenshot: `devices` (default), `player`, `system`, `clock` |
+| `DOCK_WALLTEST=<file>` | Attach a test wallpaper; with `DOCK_SHOT` it also screenshots the desktop (sends Win+D) |
 | `DOCK_COLLAPSED=1` | Collapse the audio card before the screenshot |
 | `DOCK_TEST_DRAG=1` | Run a scripted drag and print how far the window moved |
 | `DOCK_GPU=1` | Turn GPU acceleration back on |
