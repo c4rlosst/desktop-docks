@@ -42,7 +42,12 @@ npm run build
 This creates `release/DesktopDocks/DesktopDocks.exe`. Run it once; from then on it starts with
 Windows by itself, with no terminal and nothing to launch by hand. The tray menu has a
 **Start with Windows** checkbox if you want to turn that off. Move the `DesktopDocks` folder
-wherever you like before the first run (the startup entry remembers its location).
+wherever you like before the first run (the startup entry remembers its location). If you move the
+folder later, run the exe once from its new place and untick then tick **Start with Windows**.
+
+The startup entry is the `DesktopDocks` value under
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. A dev run (`npm start`) uses its own
+`DesktopDocks-dev` name, so the two never overwrite each other.
 
 For development you can still run it from source with `npm start`.
 

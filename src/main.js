@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { execFileSync } = require('child_process');
 const devices = require('./devices');
 const audio = require('./audio');
 const media = require('./media');
@@ -40,7 +41,8 @@ let state = {
   hiddenDevices: [], // device ids switched off in the tray
   audioSwitcher: true,
   wallpaper: { file: null, enabled: false, paused: false },
-  autostartInit: false,
+  autostartInit: false, // legacy
+  autostartV2: false,
 };
 let lastSaved = '';
 let lastDevices = [];
@@ -251,7 +253,24 @@ async function chooseWallpaper() {
 
 // ---- tray ---------------------------------------------------------------------------------
 
-const loginOpts = () => ({ path: process.execPath, args: app.isPackaged ? [] : [app.getAppPath()] });
+// The packaged exe and a dev run (`npm start`) must not share one startup entry: both are named
+// "electron.app.Electron" by default, so whichever ran last used to overwrite the other.
+const loginOpts = () => ({
+  name: app.isPackaged ? 'DesktopDocks' : 'DesktopDocks-dev',
+  path: process.execPath,
+  args: app.isPackaged ? [] : [app.getAppPath()],
+});
+
+// Electron's getLoginItemSettings ignores a custom entry name, so ask the registry directly.
+const RUN_KEY = ['HKCU', 'Software', 'Microsoft', 'Windows', 'CurrentVersion', 'Run'].join(String.fromCharCode(92));
+function launchesAtLogin() {
+  try {
+    const out = execFileSync('reg.exe', ['query', RUN_KEY, '/v', loginOpts().name], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    return out.toString().includes(loginOpts().name);
+  } catch {
+    return false; // value not there
+  }
+}
 
 function buildMenu() {
   return Menu.buildFromTemplate([
@@ -306,7 +325,7 @@ function buildMenu() {
     {
       label: 'Start with Windows',
       type: 'checkbox',
-      checked: app.getLoginItemSettings(loginOpts()).openAtLogin,
+      checked: launchesAtLogin(),
       click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, ...loginOpts() }),
     },
     { label: 'Reset dock positions', click: resetPositions },
@@ -594,9 +613,10 @@ if (gotLock) {
     screen.on('display-metrics-changed', () => wallpaper.refit());
 
     // The packaged app starts with Windows by default; the tray checkbox turns it off.
-    if (app.isPackaged && !state.autostartInit) {
+    if (app.isPackaged && !state.autostartV2) {
+      app.setLoginItemSettings({ openAtLogin: false }); // remove the old shared "electron.app.Electron" entry
       app.setLoginItemSettings({ openAtLogin: true, ...loginOpts() });
-      state.autostartInit = true;
+      state.autostartV2 = true;
       saveState();
     }
   });
