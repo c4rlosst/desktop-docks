@@ -18,7 +18,7 @@ function findWinmd() {
 }
 
 // Returns true if `out` exists afterwards.
-function compileHelper(source, out, needsWinmd = false) {
+function compileHelper(source, out, needsWinmd = false, target = 'exe') {
   const fw = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319');
   const csc = path.join(fw, 'csc.exe');
   if (!fs.existsSync(csc)) return false;
@@ -29,7 +29,7 @@ function compileHelper(source, out, needsWinmd = false) {
     refs.push(`/r:${path.join(fw, 'System.Runtime.WindowsRuntime.dll')}`, `/r:${path.join(fw, 'System.Runtime.dll')}`, `/r:${winmd}`);
   }
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  execFileSync(csc, ['/nologo', '/optimize+', '/target:exe', `/out:${out}`, ...refs, source], { windowsHide: true, stdio: 'ignore' });
+  execFileSync(csc, ['/nologo', '/optimize+', `/target:${target}`, `/out:${out}`, ...refs, source], { windowsHide: true, stdio: 'ignore' });
   return fs.existsSync(out);
 }
 

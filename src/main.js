@@ -303,9 +303,14 @@ async function chooseWallpaper() {
 
 // The packaged exe and a dev run (`npm start`) must not share one startup entry: both are named
 // "electron.app.Electron" by default, so whichever ran last used to overwrite the other.
+// The packaged app starts through DocksGuard.exe, which brings the docks back if they crash.
+const guardExe = () => {
+  const p = path.join(path.dirname(process.execPath), 'DocksGuard.exe');
+  return app.isPackaged && fs.existsSync(p) ? p : null;
+};
 const loginOpts = () => ({
   name: app.isPackaged ? 'DesktopDocks' : 'DesktopDocks-dev',
-  path: process.execPath,
+  path: guardExe() || process.execPath,
   args: app.isPackaged ? [] : [app.getAppPath()],
 });
 
@@ -739,6 +744,12 @@ if (gotLock) {
       app.setLoginItemSettings({ openAtLogin: false }); // remove the old shared "electron.app.Electron" entry
       app.setLoginItemSettings({ openAtLogin: true, ...loginOpts() });
       state.autostartV2 = true;
+      state.autostartGuard = !!guardExe();
+      saveState();
+    } else if (app.isPackaged && guardExe() && !state.autostartGuard) {
+      // Point an existing entry at the guard, but only if the user hasn't switched it off.
+      if (launchesAtLogin()) app.setLoginItemSettings({ openAtLogin: true, ...loginOpts() });
+      state.autostartGuard = true;
       saveState();
     }
   });

@@ -37,10 +37,13 @@ if (broken.length) {
 }
 
 // Refuse to overwrite a running copy: Windows would fail halfway and leave a broken folder.
-try {
-  execSync('taskkill /IM DesktopDocks.exe /F', { stdio: 'ignore' });
-  console.log('Stopped the running DesktopDocks.exe');
-} catch { /* not running */ }
+// The guard goes first, or it would relaunch the app we are about to remove.
+for (const exe of ['DocksGuard.exe', 'DesktopDocks.exe']) {
+  try {
+    execSync(`taskkill /IM ${exe} /F`, { stdio: 'ignore' });
+    console.log(`Stopped the running ${exe}`);
+  } catch { /* not running */ }
+}
 
 console.log('Copying Electron runtime…');
 fs.rmSync(out, { recursive: true, force: true });
@@ -76,6 +79,13 @@ for (const h of [
   const src = path.join(root, 'src', h.file + '.cs');
   if (compileHelper(src, out, h.needsWinmd)) console.log('Compiled', path.basename(out));
   else console.warn(`Could not compile ${path.basename(out)}; ${h.note}.`);
+}
+
+// The guard sits next to DesktopDocks.exe: it starts the app and restarts it after a crash.
+if (compileHelper(path.join(root, 'src', 'guard', 'DocksGuard.cs'), path.join(out, 'DocksGuard.exe'), false, 'winexe')) {
+  console.log('Compiled DocksGuard.exe');
+} else {
+  console.warn('Could not compile DocksGuard.exe; the app will not restart itself after a crash.');
 }
 
 // Production dependencies only (Electron itself is a devDependency).

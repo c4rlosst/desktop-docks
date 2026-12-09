@@ -50,6 +50,15 @@ The startup entry is the `DesktopDocks` value under
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. A dev run (`npm start`) uses its own
 `DesktopDocks-dev` name, so the two never overwrite each other.
 
+**It restarts itself after a crash.** The entry starts `DocksGuard.exe`, a tiny windowless program
+that launches `DesktopDocks.exe` and starts it again about 3 seconds after it dies unexpectedly.
+This exists because some crashes happen inside Windows itself (for example in its text-input layer
+when a screenshot tool runs), where the app cannot catch them. The tray **Quit** is a normal exit,
+so the guard stays quiet and the app stays closed. If the app crashes 5 times within 2 minutes the
+guard gives up instead of looping. To stop the app by force (Task Manager or `taskkill`), end
+`DocksGuard.exe` first, otherwise it brings the app straight back. Windows records every crash in
+the Event Viewer under Windows Logs, Application ("Application Error", `DesktopDocks.exe`).
+
 For development you can still run it from source with `npm start`.
 
 If Electron's binary didn't download (some npm setups block install scripts), run
@@ -150,6 +159,7 @@ src/system/            CPU/RAM from Node, GPU load and VRAM from a small helper
 src/theme.js           theme presets and validation (shared by the tray and the theme window)
 src/wallpaper/         wallpaper window, desktop attach helper, covered-desktop detector
 src/native/            shared code that compiles and runs the small C# helpers
+src/guard/             DocksGuard: starts the app and restarts it after a crash
 src/renderer/          the UI (plain HTML, CSS and JS)
 scripts/build.js       builds release/DesktopDocks/DesktopDocks.exe
 ```
