@@ -7,7 +7,8 @@ const media = require('./media');
 const system = require('./system');
 const wallpaper = require('./wallpaper');
 
-const POLL_MS = 30_000;
+const POLL_MS = 60_000; // batteries: once a minute
+const POLL_DOWN_MS = 20_000; // while a device isn't connected, look again sooner so it shows up quickly
 const AUDIO_POLL_EXPANDED_MS = 20_000;
 const AUDIO_POLL_COLLAPSED_MS = 90_000; // only the collapsed summary needs it
 const HISTORY_MAX_AGE = 24 * 3600 * 1000;
@@ -329,8 +330,7 @@ function recordHistory(id, percent) {
 }
 
 async function pollDevices() {
-  if (!wins.devices) return lastDevices; // nobody is looking: don't wake the dongles
-  lastDevices = await Promise.all(visibleDevices().map(async (d) => {
+  if (!wins.devices) return lastDevices; // nobody is looking: don't wake the dongles  lastDevices = await Promise.all(visibleDevices().map(async (d) => {
     let result;
     try {
       result = await d.poll();
@@ -343,6 +343,16 @@ async function pollDevices() {
   saveState();
   wins.devices?.webContents.send('devices', lastDevices);
   return lastDevices;
+}
+
+let pollTimer = null;
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  const someoneDown = lastDevices.some((d) => d.state !== 'ok');
+  pollTimer = setTimeout(async () => {
+    await pollDevices();
+    schedulePoll();
+  }, someoneDown ? POLL_DOWN_MS : POLL_MS);
 }
 
 // ---- audio --------------------------------------------------------------------------------
@@ -571,7 +581,7 @@ if (gotLock) {
     applyWallpaper(); // first, so the docks open on top of it
     for (const name of Object.keys(DOCKS)) applyDock(name);
     scheduleAudio();
-    setInterval(pollDevices, POLL_MS);
+    schedulePoll();
 
     // A hidden wallpaper shouldn't keep decoding video: pause while the screen is locked.
     powerMonitor.on('lock-screen', () => wallpaper.setLocked(true));

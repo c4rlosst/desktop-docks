@@ -79,7 +79,8 @@ What got it there:
   `DOCK_GPU=1` to turn it back on.
 - Both docks share one renderer process.
 - The audio list is polled every 20 s while the audio card is open and every 90 s while it is
-  collapsed. Batteries every 30 s. Nothing runs per frame.
+  collapsed. Batteries every minute, or every 20 s while a device isn't connected so it appears soon
+  after you switch it on. Nothing runs per frame.
 - Now Playing uses a small compiled helper (about 20 MB) instead of a PowerShell process (about
   77 MB). It is compiled by `npm run build`, or on first run from source.
 - The settings file is only written when something actually changed.

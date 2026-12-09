@@ -47,8 +47,8 @@ const levelOf = (p) => (p > 50 ? 'ok' : p > 20 ? 'mid' : 'low');
 const word = (p) => (p >= 90 ? 'Full' : p > 50 ? 'Good' : p > 20 ? 'Fair' : 'Low, charge soon');
 
 const IDLE_TEXT = {
-  offline: 'Asleep or switched off',
-  missing: 'Dongle not plugged in',
+  offline: 'Not connected · asleep or off',
+  missing: 'Not connected · dongle unplugged',
   unsupported: 'Connected, no battery data yet',
   error: 'Could not read battery',
 };
@@ -78,7 +78,7 @@ function render(devices) {
     c.el.dataset.charging = String(ok && !!d.charging);
 
     if (ok) {
-      c.status.textContent = d.charging ? 'Charging' : word(d.percent);
+      c.status.textContent = 'Connected · ' + (d.charging ? 'Charging' : word(d.percent));
       c.pct.innerHTML = '<span>' + d.percent + '<small>%</small></span>';
       c.fill.style.strokeDashoffset = CIRC * (1 - d.percent / 100);
     } else {
