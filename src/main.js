@@ -8,8 +8,8 @@ const POLL_MS = 30_000;
 const AUDIO_POLL_MS = 15_000;
 const HISTORY_MAX_AGE = 24 * 3600 * 1000;
 const HISTORY_MIN_GAP = 5 * 60 * 1000;
-const WIN_W = 340;
-const WIN_H = 264; // 2 cards (114) + gap + padding (12)
+const WIN_W = 372; // 316px cards + 2 x 28px margin for the card shadow
+const WIN_H = 320; // initial only: the renderer resizes the window to fit its content
 
 if (!app.requestSingleInstanceLock()) app.quit();
 

@@ -26,7 +26,9 @@ html, body {
   flex-direction: column;
   gap: 12px;
 }
-#dock { padding: 12px; }
+/* The margin must be larger than the card shadow's reach, or the window edge
+   clips the shadow into a visible dark rectangle. */
+#dock { padding: 28px; }
 [hidden] { display: none !important; }
 
 body.unlocked #dock { -webkit-app-region: drag; cursor: move; }
@@ -47,7 +49,7 @@ body.unlocked .card { outline: 1.5px dashed rgba(255, 255, 255, 0.35); outline-o
     linear-gradient(145deg, rgba(34, 38, 60, 0.86), rgba(13, 15, 28, 0.82));
   border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow:
-    0 14px 34px rgba(0, 0, 0, 0.38),
+    0 8px 18px rgba(0, 0, 0, 0.26),
     inset 0 1px 0 rgba(255, 255, 255, 0.07);
   transition: background 0.6s;
 }
@@ -184,7 +186,9 @@ body.unlocked .card { outline: 1.5px dashed rgba(255, 255, 255, 0.35); outline-o
 .spark { display: block; width: 100%; height: 22px; margin-top: 9px; opacity: 0.9; }
 .spark.empty { visibility: hidden; }
 .spark path { fill: none; stroke: var(--c); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.spark .area { fill: color-mix(in srgb, var(--c) 16%, transparent); stroke: none; }
+.spark .area { stroke: none; } /* fill is a per-card gradient, set in app.js */
+.spark .s0 { stop-color: var(--c); stop-opacity: 0.30; }
+.spark .s1 { stop-color: var(--c); stop-opacity: 0; }
 
 .gauge { position: relative; width: 76px; height: 76px; }
 .gauge svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }

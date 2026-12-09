@@ -19,11 +19,14 @@ function build(d) {
   el.innerHTML =
     '<div class="icon"></div>' +
     '<div class="info"><div class="name"></div><div class="status"></div>' +
-    '<svg class="spark empty" viewBox="0 0 120 22" preserveAspectRatio="none"><path class="area"/><path class="line"/></svg></div>' +
+    '<svg class="spark empty" viewBox="0 0 120 22" preserveAspectRatio="none"><defs>' +
+    '<linearGradient id="sg-' + d.id + '" x1="0" y1="0" x2="0" y2="1"><stop class="s0" offset="0"/><stop class="s1" offset="1"/></linearGradient>' +
+    '</defs><path class="area"/><path class="line"/></svg></div>' +
     '<div class="gauge"><svg viewBox="0 0 72 72"><circle class="track" cx="36" cy="36" r="' + R + '"/>' +
     '<circle class="fill" cx="36" cy="36" r="' + R + '"/></svg><div class="pct"></div></div>';
   el.querySelector('.icon').innerHTML = ICONS[d.kind] || ICONS.mouse;
   el.querySelector('.name').textContent = d.name;
+  el.querySelector('.area').style.fill = 'url(#sg-' + d.id + ')';
   const fill = el.querySelector('.fill');
   fill.style.strokeDasharray = CIRC;
   fill.style.strokeDashoffset = CIRC;
