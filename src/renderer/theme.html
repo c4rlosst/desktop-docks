@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
+  <title>Desktop Docks - Theme</title>
+  <link rel="stylesheet" href="theme.css">
+</head>
+<body>
+  <main>
+    <h1>Theme</h1>
+    <p class="hint">Changes apply to your docks right away.</p>
+
+    <section>
+      <h2>Appearance</h2>
+      <div class="seg" id="modes" role="radiogroup" aria-label="Appearance"></div>
+    </section>
+
+    <section>
+      <h2>Color</h2>
+      <div class="swatches" id="colors" role="radiogroup" aria-label="Color"></div>
+    </section>
+
+    <section>
+      <h2>Custom color</h2>
+      <div class="custom">
+        <label class="picker" title="Pick any color">
+          <input type="color" id="picker" value="#38bdf8" aria-label="Pick a color">
+        </label>
+        <input type="text" id="hex" maxlength="7" spellcheck="false" placeholder="#38bdf8" aria-label="Hex color">
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="tint">
+        <span class="knob"></span>
+        <span class="label">Tint the cards with the color</span>
+      </label>
+    </section>
+
+    <section>
+      <h2>Bars &amp; rings</h2>
+      <div class="seg two" id="barmode" role="radiogroup" aria-label="Bar colors">
+        <button type="button" role="radio" data-bars="level">By level</button>
+        <button type="button" role="radio" data-bars="one">One color</button>
+      </div>
+      <p class="note" id="barnote"></p>
+      <div class="levels" id="levels"></div>
+      <div class="custom" id="onecolor" hidden>
+        <label class="picker" title="Color for every ring and bar">
+          <input type="color" id="barpicker" value="#7dd3fc" aria-label="Bar color">
+        </label>
+        <input type="text" id="barhex" maxlength="7" spellcheck="false" placeholder="#7dd3fc" aria-label="Bar hex color">
+      </div>
+    </section>
+
+    <button type="button" id="reset" class="btn ghost">Reset to default</button>
+  </main>
+  <script src="theme.js"></script>
+</body>
+</html>

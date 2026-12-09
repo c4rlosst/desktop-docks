@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog, powerMonitor } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, nativeTheme, dialog, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
@@ -7,6 +7,7 @@ const audio = require('./audio');
 const media = require('./media');
 const system = require('./system');
 const wallpaper = require('./wallpaper');
+const themes = require('./theme');
 
 const POLL_MS = 60_000; // batteries: once a minute
 const POLL_DOWN_MS = 20_000; // while a device isn't connected, look again sooner so it shows up quickly
@@ -41,6 +42,7 @@ let state = {
   hiddenDevices: [], // device ids switched off in the tray
   audioSwitcher: true,
   wallpaper: { file: null, enabled: false, paused: false },
+  theme: { ...themes.DEFAULT_THEME },
   autostartInit: false, // legacy
   autostartV2: false,
 };
@@ -64,11 +66,13 @@ function loadState() {
     // Older versions only knew about the player toggle.
     state.enabled = { ...DEFAULT_ENABLED, ...(saved.enabled || (saved.player === false ? { player: false } : {})) };
     state.wallpaper = { file: null, enabled: false, paused: false, ...(saved.wallpaper || {}) };
+    state.theme = themes.sanitize(saved.theme);
     lastSaved = JSON.stringify(state);
   } catch { /* first run */ }
 }
 
 function saveState() {
+  if (process.env.DOCK_SHOT) return; // screenshot / test runs never touch the saved settings
   const json = JSON.stringify(state);
   if (json === lastSaved) return; // don't touch the disk when nothing changed
   try {
@@ -83,6 +87,9 @@ function saveState() {
 // The widgets are static UI, so software rendering costs nothing and saves the ~100 MB GPU
 // process. (DOCK_GPU=1 turns acceleration back on for debugging.)
 if (gotLock) loadState();
+if (process.env.DOCK_THEME) { // dev: try a theme without saving it, e.g. {"mode":"light","accent":"#fb7185","tint":true}
+  try { state.theme = themes.sanitize(JSON.parse(process.env.DOCK_THEME)); } catch { /* ignore */ }
+}
 if (process.env.DOCK_GPU !== '1') app.disableHardwareAcceleration();
 // All docks come from the same app, so let them share a renderer process.
 app.commandLine.appendSwitch('process-per-site');
@@ -128,7 +135,7 @@ function createDock(name) {
     win.webContents.on('console-message', (e) => console.log('[renderer]', e.message ?? e));
   }
   win.setIgnoreMouseEvents(true, { forward: true }); // click-through until the pointer is over a card
-  win.loadFile(path.join(__dirname, 'renderer', DOCKS[name].page));
+  win.loadFile(path.join(__dirname, 'renderer', DOCKS[name].page), { query: { theme: JSON.stringify(resolvedTheme()) } });
   win.once('ready-to-show', () => win.showInactive());
   win.on('closed', () => { delete wins[name]; });
   wins[name] = win;
@@ -214,6 +221,47 @@ function setAudioSwitcher(on) {
   saveState();
   applyDock('devices');
   refreshAudio();
+}
+
+// ---- theme --------------------------------------------------------------------------------
+
+// What the docks need: "Match Windows" resolved to light or dark.
+function resolvedTheme() {
+  const t = state.theme;
+  const mode = t.mode === 'system' ? (nativeTheme.shouldUseDarkColors ? 'dark' : 'light') : t.mode;
+  return { mode, accent: t.accent, tint: t.tint && !!t.accent, bars: t.bars, status: t.status };
+}
+
+const themePayload = () => ({ theme: state.theme, resolved: resolvedTheme(), modes: themes.MODES, colors: themes.COLORS, statuses: themes.STATUS });
+
+function setTheme(patch) {
+  state.theme = themes.sanitize(patch, state.theme);
+  saveState();
+  const payload = themePayload();
+  for (const w of Object.values(wins)) if (!w.isDestroyed()) w.webContents.send('theme', payload);
+  if (themeWin && !themeWin.isDestroyed()) themeWin.webContents.send('theme', payload);
+  refreshTray();
+  return payload;
+}
+
+let themeWin = null;
+function openThemeWindow() {
+  if (themeWin && !themeWin.isDestroyed()) { themeWin.show(); themeWin.focus(); return; }
+  themeWin = new BrowserWindow({
+    width: 440,
+    height: 870,
+    useContentSize: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    autoHideMenuBar: true,
+    title: 'Desktop Docks - Theme',
+    backgroundColor: '#12141f',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, spellcheck: false },
+  });
+  themeWin.removeMenu();
+  themeWin.loadFile(path.join(__dirname, 'renderer', 'theme.html'));
+  themeWin.on('closed', () => { themeWin = null; });
 }
 
 // ---- animated wallpaper -------------------------------------------------------------------
@@ -318,6 +366,32 @@ function buildMenu() {
           enabled: !!state.wallpaper.file,
           click: () => { state.wallpaper = { file: null, enabled: false, paused: false }; saveState(); refreshTray(); applyWallpaper(); },
         },
+      ],
+    },
+    {
+      label: 'Theme',
+      submenu: [
+        ...themes.MODES.map((m) => ({
+          label: m.name,
+          type: 'radio',
+          checked: state.theme.mode === m.id,
+          click: () => setTheme({ mode: m.id }),
+        })),
+        { type: 'separator' },
+        ...themes.COLORS.map((c) => ({
+          label: c.name,
+          type: 'radio',
+          checked: state.theme.accent === c.accent,
+          click: () => setTheme({ accent: c.accent, tint: !!c.accent }),
+        })),
+        {
+          label: themes.COLORS.some((c) => c.accent === state.theme.accent) ? 'Custom color…' : 'Custom: ' + state.theme.accent,
+          type: 'radio',
+          checked: !themes.COLORS.some((c) => c.accent === state.theme.accent),
+          click: openThemeWindow,
+        },
+        { type: 'separator' },
+        { label: 'Theme window…', click: openThemeWindow },
       ],
     },
     { type: 'separator' },
@@ -434,6 +508,8 @@ function registerIpc() {
       win.webContents.send('sys', lastSys);
     }
   });
+  ipcMain.handle('theme:get', () => themePayload());
+  ipcMain.handle('theme:set', (_e, patch) => setTheme(patch));
   ipcMain.on('interactive', (e, on) => winOf(e)?.setIgnoreMouseEvents(!on, { forward: true }));
   ipcMain.on('resize', (e, height) => resizeToContent(winOf(e), height));
 
@@ -522,6 +598,50 @@ async function runShot(name) {
   });
 }
 
+// Drives the theme window the way a person would (click a swatch, drag the picker, flip the
+// tint switch) and reports what a live dock ends up looking like. Saves nothing.
+async function themeTest(outFile) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  lastMedia = demoMedia();
+  const dock = createDock('player');
+  await new Promise((r) => dock.webContents.once('did-finish-load', r));
+  openThemeWindow();
+  await new Promise((r) => themeWin.webContents.once('did-finish-load', r));
+  await wait(600);
+  const t = themeWin.webContents;
+  const dockState = () => dock.webContents.executeJavaScript(
+    '(() => { const r = document.documentElement; return JSON.stringify({ mode: r.dataset.mode, accent: r.style.getPropertyValue("--accent") || null, tint: r.dataset.tint || null, card: getComputedStyle(document.querySelector(".card")).backgroundImage.slice(0, 60) }); })()');
+  const step = async (label, js) => { await t.executeJavaScript(`(() => { ${js} })()`); await wait(400); console.log(`[theme-test] ${label}: theme=${JSON.stringify(state.theme)} dock=${await dockState()}`); };
+
+  console.log('[theme-test] start: theme=' + JSON.stringify(state.theme) + ' dock=' + await dockState());
+  await step('click "Light"', 'document.querySelector(\'#modes [data-id="light"]\').click()');
+  await step('click "Rose"', 'document.querySelector(\'#colors [data-accent="#fb7185"]\').click()');
+  await step('picker -> #22c55e', 'const p = document.getElementById("picker"); p.value = "#22c55e"; p.dispatchEvent(new Event("input", { bubbles: true }))');
+  await step('hex -> 8b5cf6', 'const h = document.getElementById("hex"); h.value = "8b5cf6"; h.dispatchEvent(new Event("input", { bubbles: true }))');
+  await step('hex -> junk (ignored)', 'const h = document.getElementById("hex"); h.value = "zzz"; h.dispatchEvent(new Event("input", { bubbles: true }))');
+  await step('tint off', 'document.getElementById("tint").click()');
+  await step('click "Match Windows"', 'document.querySelector(\'#modes [data-id="system"]\').click()');
+  await step('click "Default"', 'document.querySelector(\'#colors .default\').click()');
+  await step('reset button', 'document.getElementById("reset").click()');
+  await step('click "Ocean"', 'document.querySelector(\'#colors [data-accent="#38bdf8"]\').click()');
+  // bars & rings
+  const bars = () => dock.webContents.executeJavaScript(
+    '(() => { const s = document.documentElement.style; return JSON.stringify({ ok: s.getPropertyValue("--ok") || null, mid: s.getPropertyValue("--mid") || null, low: s.getPropertyValue("--low") || null, chg: s.getPropertyValue("--chg") || null }); })()');
+  const stepB = async (label, js) => { await t.executeJavaScript(`(() => { ${js} })()`); await wait(400); console.log(`[theme-test] ${label}: bars=${JSON.stringify(state.theme.bars)} status=${JSON.stringify(state.theme.status)} dock=${await bars()}`); };
+  await stepB('level Good -> #ff00aa', 'const i = document.querySelector(\'#levels [data-id="ok"] input\'); i.value = "#ff00aa"; i.dispatchEvent(new Event("input", { bubbles: true }))');
+  await stepB('level Low  -> #00ffcc', 'const i = document.querySelector(\'#levels [data-id="low"] input\'); i.value = "#00ffcc"; i.dispatchEvent(new Event("input", { bubbles: true }))');
+  await stepB('Good Reset', 'document.querySelector(\'#levels [data-id="ok"] button\').click()');
+  await stepB('"One color"', 'document.querySelector(\'#barmode [data-bars="one"]\').click()');
+  await stepB('one color -> #a3e635', 'const i = document.getElementById("barpicker"); i.value = "#a3e635"; i.dispatchEvent(new Event("input", { bubbles: true }))');
+  await stepB('"By level"', 'document.querySelector(\'#barmode [data-bars="level"]\').click()');
+  await stepB('reset button', 'document.getElementById("reset").click()');
+  await step('click "Ocean" again', 'document.querySelector(\'#colors [data-accent="#38bdf8"]\').click()');
+  await stepB('level Fair -> #f97316 (kept for screenshot)', 'const i = document.querySelector(\'#levels [data-id="mid"] input\'); i.value = "#f97316"; i.dispatchEvent(new Event("input", { bubbles: true }))');
+  await wait(500);
+  if (outFile) fs.writeFileSync(outFile, (await themeWin.webContents.capturePage()).toPNG());
+  app.quit();
+}
+
 // Reads real batteries for a screenshot without needing the dock window to exist yet.
 async function pollDevicesForShot() {
   lastDevices = await Promise.all(visibleDevices().map(async (d) => {
@@ -599,6 +719,7 @@ if (gotLock) {
     registerIpc();
     if (process.env.DOCK_BGTEST) return bgTest(process.env.DOCK_BGTEST);
     if (process.env.DOCK_WALLTEST) return wallTest(process.env.DOCK_WALLTEST, process.env.DOCK_SHOT);
+    if (process.env.DOCK_THEMETEST) return themeTest(process.env.DOCK_SHOT);
     if (process.env.DOCK_SHOT) return runShot(process.env.DOCK_NAME || 'devices');
 
     buildTray();
@@ -611,6 +732,7 @@ if (gotLock) {
     powerMonitor.on('lock-screen', () => wallpaper.setLocked(true));
     powerMonitor.on('unlock-screen', () => wallpaper.setLocked(false));
     screen.on('display-metrics-changed', () => wallpaper.refit());
+    nativeTheme.on('updated', () => { if (state.theme.mode === 'system') setTheme({}); }); // Windows switched light/dark
 
     // The packaged app starts with Windows by default; the tray checkbox turns it off.
     if (app.isPackaged && !state.autostartV2) {

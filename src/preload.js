@@ -7,6 +7,10 @@ contextBridge.exposeInMainWorld('bridge', {
   onMedia: (cb) => ipcRenderer.on('media', (_e, payload) => cb(payload)),
   onSys: (cb) => ipcRenderer.on('sys', (_e, payload) => cb(payload)),
   onWallpaperPause: (cb) => ipcRenderer.on('wallpaper-pause', (_e, paused) => cb(paused)),
+  onTheme: (cb) => ipcRenderer.on('theme', (_e, payload) => cb(payload)), // { theme, resolved }
+  // theme window
+  getTheme: () => ipcRenderer.invoke('theme:get'),
+  setTheme: (patch) => ipcRenderer.invoke('theme:set', patch),
   // actions
   setAudio: (id) => ipcRenderer.invoke('audio:set', id),
   audioWanted: (on) => ipcRenderer.send('audio-wanted', !!on),

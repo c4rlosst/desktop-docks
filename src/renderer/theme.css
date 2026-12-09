@@ -1,0 +1,129 @@
+/* The theme window. Standalone (it doesn't use the docks' stylesheet); --ui follows your accent. */
+:root { --ui: #7dd3fc; color-scheme: dark; }
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: #12141f;
+  color: #eef1ff;
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+}
+main { padding: 26px 28px 28px; }
+h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+.hint { margin: 4px 0 22px; font-size: 13px; color: rgba(226, 232, 255, 0.55); }
+section { margin-bottom: 22px; }
+h2 {
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgba(226, 232, 255, 0.55);
+}
+
+[hidden] { display: none !important; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ui); outline-offset: 2px; }
+
+/* Light / dark / match Windows */
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: rgba(255, 255, 255, 0.05); border-radius: 14px; }
+.seg button {
+  padding: 9px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  color: rgba(226, 232, 255, 0.7);
+  transition: background 0.15s, color 0.15s;
+}
+.seg button:hover { background: rgba(255, 255, 255, 0.06); }
+.seg button[aria-checked="true"] { background: color-mix(in srgb, var(--ui) 22%, #1d2033); color: #fff; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui) 55%, transparent); }
+
+/* Ready-made colors */
+.swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.sw {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 4px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  color: rgba(226, 232, 255, 0.8);
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.sw:hover { background: rgba(255, 255, 255, 0.08); }
+.sw:active { transform: scale(0.97); }
+.sw[aria-checked="true"] { border-color: var(--ui); background: color-mix(in srgb, var(--ui) 14%, #1a1d30); color: #fff; }
+.dot { width: 26px; height: 26px; border-radius: 50%; background: var(--sw); box-shadow: 0 0 12px color-mix(in srgb, var(--sw) 55%, transparent), inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
+.sw.default .dot { background: conic-gradient(#5eead4, #7dd3fc, #fb7185, #fbbf24, #5eead4); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
+
+/* Color picker */
+.custom { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.picker { position: relative; width: 44px; height: 44px; border-radius: 13px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.18); }
+.picker input { position: absolute; inset: -8px; width: calc(100% + 16px); height: calc(100% + 16px); padding: 0; border: 0; background: none; cursor: pointer; }
+#hex {
+  width: 120px;
+  padding: 11px 13px;
+  font-size: 14px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  text-transform: lowercase;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 11px;
+  user-select: text;
+}
+#hex:focus { outline: none; border-color: var(--ui); }
+
+/* Tint switch */
+.switch { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; pointer-events: none; }
+.knob { position: relative; width: 38px; height: 22px; flex: none; border-radius: 22px; background: rgba(255, 255, 255, 0.14); transition: background 0.18s; }
+.knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.18s; }
+.switch input:checked + .knob { background: var(--ui); }
+.switch input:checked + .knob::after { transform: translateX(16px); }
+.switch input:focus-visible + .knob { outline: 2px solid var(--ui); outline-offset: 2px; }
+.switch input:disabled ~ * { opacity: 0.4; }
+.switch .label { font-size: 13.5px; color: rgba(226, 232, 255, 0.85); }
+
+.btn.ghost {
+  width: 100%;
+  padding: 11px;
+  font-size: 13px;
+  font-weight: 600;
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  color: rgba(226, 232, 255, 0.8);
+  transition: background 0.15s;
+}
+.btn.ghost:hover { background: rgba(255, 255, 255, 0.06); }
+
+/* Bars & rings */
+.seg.two { grid-template-columns: 1fr 1fr; }
+.note { margin: 10px 2px 12px; font-size: 12.5px; line-height: 1.4; color: rgba(226, 232, 255, 0.55); }
+.levels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.level {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  grid-template-areas: "pick name rst" "pick tag rst";
+  align-items: center;
+  column-gap: 10px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+}
+.level .picker { grid-area: pick; }
+.level .ln { grid-area: name; align-self: end; font-size: 13px; font-weight: 600; }
+.level .tag { grid-area: tag; align-self: start; font-size: 11px; font-family: "Cascadia Mono", Consolas, monospace; color: rgba(226, 232, 255, 0.5); }
+.level.auto .ln { color: rgba(226, 232, 255, 0.8); }
+.level .link { grid-area: rst; padding: 4px 6px; font-size: 11.5px; font-weight: 600; color: var(--ui); background: none; border: 0; border-radius: 8px; }
+.level .link:hover { background: rgba(255, 255, 255, 0.07); }
+.picker.small { width: 34px; height: 34px; border-radius: 10px; }

@@ -12,6 +12,7 @@ Small, good-looking desktop docks for Windows:
 - **Clock & calendar dock**: time, date and a month calendar that follows your locale's first day
   of the week.
 - **Animated wallpaper** (optional): play a video or animated image behind your desktop icons.
+- **Themes**: dark, light or match Windows, with ready-made accent colors or any color you pick.
 
 The docks are frameless, transparent and click-through everywhere except over a card. **Press and
 hold a card for about half a second, then drag, to move that dock.** Positions are remembered.
@@ -59,6 +60,8 @@ If Electron's binary didn't download (some npm setups block install scripts), ru
 - **Docks**: a checkbox for each dock (Devices & audio, Now Playing, Clock & calendar, System stats).
 - **Show in devices dock**: a checkbox for each device, plus the audio switcher.
 - **Animated wallpaper**: On, Choose video or animation…, Pause, Remove.
+- **Theme**: Dark / Light / Match Windows, a list of accent colors, and **Custom color…** which opens
+  the theme window.
 - **Refresh now**: re-read batteries and audio devices immediately.
 - **Start with Windows**.
 - **Reset dock positions**: put both docks back in the bottom-right corner.
@@ -92,6 +95,23 @@ What got it there:
 
 An Electron app can't go much below this; the rest is the Chromium runtime itself.
 
+## Themes
+
+Tray icon, **Theme**. Changes apply to every dock immediately and are remembered.
+
+- **Appearance**: Dark (the original look), Light, or Match Windows (follows the Windows light/dark
+  setting live).
+- **Color**: Default keeps the original teal, amber, rose and sky. Picking Ocean, Violet, Rose,
+  Sunset, Gold, Forest or Mono recolors the docks with that accent and tints the cards with it.
+  Battery and load warnings (amber, red) keep their warning colors on purpose.
+- **Custom color**: **Theme window…** (or **Custom color…**) has a color picker and a hex field, plus a
+  switch to turn the card tint off and keep only the accent.
+- **Bars & rings**: the rings, progress bars, graphs and the play button normally change color with
+  the level they show (good, fair, low, charging). In the theme window, **By level** lets you set
+  each of those four colors, and **One color** uses a single color for every ring and bar. The
+  icon drawn on a colored fill (the play button, today's date) switches between light and dark
+  so it stays readable on any color you choose.
+
 ## Animated wallpaper
 
 Tray icon, **Animated wallpaper**, **Choose video or animation…**. It accepts mp4, webm, m4v, mov,
@@ -113,6 +133,12 @@ locked, or when you tick **Pause**. Use a 1080p, 30 fps H.264 file for the lowes
 60 fps costs noticeably more. The docks use software rendering, which is also what the wallpaper
 video uses, so there is no GPU process to pay for.
 
+**Sharpness comes from the file.** The wallpaper plays your video pixel for pixel (a 1080p video on
+a 1080p screen is not resized), so a soft-looking wallpaper means a soft file. Free wallpaper
+sites often compress heavily: a 1080p clip around 0.4 Mbps, or a 4K clip around 1.5 Mbps, looks
+smeary on dark scenes. Look for roughly 5 to 10 Mbps at 1080p (a 100 second clip is then about 60
+to 120 MB). `ffprobe` shows a file's bitrate.
+
 ## How it works
 
 ```
@@ -121,6 +147,7 @@ src/devices/           one reader per device; index.js lists what the devices do
 src/audio/             list/set default audio devices (PowerShell helper)
 src/media/             Now Playing helper (Windows media session)
 src/system/            CPU/RAM from Node, GPU load and VRAM from a small helper
+src/theme.js           theme presets and validation (shared by the tray and the theme window)
 src/wallpaper/         wallpaper window, desktop attach helper, covered-desktop detector
 src/native/            shared code that compiles and runs the small C# helpers
 src/renderer/          the UI (plain HTML, CSS and JS)
@@ -188,6 +215,8 @@ Environment variables for checking the UI without the hardware:
 | `DOCK_SHOT=<file.png>` | Render one dock once, save a screenshot, quit |
 | `DOCK_NAME=<name>` | Which dock to screenshot: `devices` (default), `player`, `system`, `clock` |
 | `DOCK_WALLTEST=<file>` | Attach a test wallpaper; with `DOCK_SHOT` it also screenshots the desktop (sends Win+D) |
+| `DOCK_THEME=<json>` | Try a theme without saving it, e.g. `{"mode":"light","accent":"#fb7185","tint":true}` |
+| `DOCK_THEMETEST=1` | Drive the theme window like a person would and print what a dock looks like after each step |
 | `DOCK_COLLAPSED=1` | Collapse the audio card before the screenshot |
 | `DOCK_TEST_DRAG=1` | Run a scripted drag and print how far the window moved |
 | `DOCK_GPU=1` | Turn GPU acceleration back on |
