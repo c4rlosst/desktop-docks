@@ -1,0 +1,24 @@
+{
+  "name": "desktop-docks",
+  "version": "1.0.0",
+  "description": "Aesthetic desktop widget showing wireless device battery levels",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/c4rlosst/desktop-docks.git"
+  },
+  "author": "",
+  "license": "MIT",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/c4rlosst/desktop-docks/issues"
+  },
+  "homepage": "https://github.com/c4rlosst/desktop-docks#readme",
+  "dependencies": {
+    "electron": "^45.6.2",
+    "node-hid": "^3.4.0"
+  }
+}

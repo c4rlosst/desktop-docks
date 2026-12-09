@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Desktop Docks</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="dock" aria-live="polite">
+    <div id="devices"></div>
+    <section id="audio" class="card audio" hidden>
+      <button id="audio-toggle" class="atoggle" type="button" aria-expanded="true" aria-controls="audio-body">
+        <span class="at-title">Audio</span>
+        <span class="at-sum" id="audio-sum"></span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div id="audio-body"></div>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
