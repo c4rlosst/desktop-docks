@@ -84,6 +84,9 @@ if (gotLock) loadState();
 if (process.env.DOCK_GPU !== '1') app.disableHardwareAcceleration();
 // All docks come from the same app, so let them share a renderer process.
 app.commandLine.appendSwitch('process-per-site');
+// Chromium stops painting a window it thinks is covered, and a transparent one can come back as a
+// white box. The docks are tiny, so keep them painting.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 // ---- windows ------------------------------------------------------------------------------
 
@@ -108,6 +111,7 @@ function createDock(name) {
     width: WIN_W,
     height: 200, // the renderer resizes the window to fit its content
     transparent: true,
+    backgroundColor: '#00000000', // fully transparent, never the default white
     frame: false,
     resizable: false,
     maximizable: false,
