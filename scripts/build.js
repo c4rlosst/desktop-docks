@@ -5,7 +5,7 @@
 // start itself with Windows; the packaged app turns that on the first time it runs).
 const fs = require('fs');
 const path = require('path');
-const { execSync } = require('child_process');
+const { execSync, execFileSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const dist = path.join(root, 'node_modules', 'electron', 'dist');
@@ -14,6 +14,26 @@ const app = path.join(out, 'resources', 'app');
 
 if (!fs.existsSync(path.join(dist, 'electron.exe'))) {
   throw new Error('Electron runtime not found. Run `npm install` (and `node node_modules/electron/install.js` if the binary is missing).');
+}
+
+// Never package code that doesn't parse: a syntax error only shows up as a crash dialog at launch.
+function jsFiles(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    return e.isDirectory() ? jsFiles(p) : p.endsWith('.js') ? [p] : [];
+  });
+}
+const broken = [];
+for (const file of [...jsFiles(path.join(root, 'src')), ...jsFiles(__dirname)]) {
+  try {
+    execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
+  } catch (err) {
+    broken.push(`${path.relative(root, file)}\n${String(err.stderr || err.message).trim()}`);
+  }
+}
+if (broken.length) {
+  console.error('Not building: syntax errors found.\n\n' + broken.join('\n\n'));
+  process.exit(1);
 }
 
 // Refuse to overwrite a running copy: Windows would fail halfway and leave a broken folder.

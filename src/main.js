@@ -330,7 +330,8 @@ function recordHistory(id, percent) {
 }
 
 async function pollDevices() {
-  if (!wins.devices) return lastDevices; // nobody is looking: don't wake the dongles  lastDevices = await Promise.all(visibleDevices().map(async (d) => {
+  if (!wins.devices) return lastDevices; // nobody is looking: don't wake the dongles
+  lastDevices = await Promise.all(visibleDevices().map(async (d) => {
     let result;
     try {
       result = await d.poll();
